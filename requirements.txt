@@ -1,0 +1,4 @@
+flask
+gunicorn
+requests
+discord.py>=2.3,<3

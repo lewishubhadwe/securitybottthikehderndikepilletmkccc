@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>DISCORD PANEL</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { background-color: #0a0a0c; color: #ffffff; font-family: 'Inter', sans-serif; }
+        .card { background-color: #121217; border: 1px solid #1f1f2e; border-radius: 12px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+        .input-field { background-color: #0a0a0c; border: 1px solid #2d2d3d; color: #ffffff; border-radius: 6px; padding: 8px 12px; width: 100%; font-size: 14px; transition: 0.3s; }
+        .input-field:focus { outline: none; border-color: #5865F2; box-shadow: 0 0 8px rgba(88,101,242,0.4); }
+        .btn-green { background-color: #5865F2; color: #ffffff; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer; text-transform: uppercase; border: 1px solid #5865F2; transition: 0.3s; }
+        .btn-green:hover { background-color: transparent; color: #5865F2; box-shadow: 0 0 15px rgba(88,101,242,0.5); }
+        .btn-red { background-color: #ff0055; color: #ffffff; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer; text-transform: uppercase; border: 1px solid #ff0055; transition: 0.3s; }
+        .btn-red:hover { background-color: transparent; color: #ff0055; box-shadow: 0 0 15px rgba(255,0,85,0.5); }
+        .terminal { background-color: #000000; border: 1px solid #1f1f2e; border-radius: 8px; padding: 16px; height: 250px; overflow-y: auto; font-family: 'Courier New', Courier, monospace; font-size: 13px; color: #5865F2; box-shadow: inset 0 0 10px rgba(88,101,242,0.1); }
+        .terminal div { margin-bottom: 2px; }
+        .title { text-align: center; font-size: 28px; font-weight: 700; letter-spacing: 2px; color: #ffffff; text-shadow: 0 0 10px rgba(88,101,242,0.3); margin-bottom: 24px; }
+        .sidebar-item { background-color: #1a1a24; border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; font-size: 12px; border-left: 3px solid #5865F2; }
+    </style>
+</head>
+<body class="p-8 flex justify-center items-center min-h-screen">
+    <div class="w-full max-w-5xl flex gap-6">
+        <div class="w-1/3 space-y-4">
+            <div class="card">
+                <h2 class="text-sm font-bold text-white uppercase tracking-wider mb-4 border-b border-gray-800 pb-2">Bot Status</h2>
+                <div id="token-list" class="space-y-2">
+                    <div class="text-xs text-gray-500 italic">No tokens running...</div>
+                </div>
+            </div>
+        </div>
+        <div class="w-2/3 space-y-6">
+            <div class="title">DISCORD PANEL</div>
+            <div class="card">
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="text-xs text-gray-400 block mb-1">SINGLE TOKEN</label>
+                        <input type="text" id="bot-token" class="input-field">
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400 block mb-1">OWNER ID</label>
+                        <input type="text" id="owner-id" class="input-field">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="text-xs text-gray-400 block mb-1">MULTI TOKENS (Comma or newline separated)</label>
+                    <textarea id="multi-tokens" class="input-field h-16"></textarea>
+                </div>
+                <div class="flex space-x-3">
+                    <button onclick="startBot()" class="btn-green w-full">Start Bot</button>
+                    <button onclick="stopBot()" class="btn-red w-full">Stop Bot</button>
+                </div>
+            </div>
+            <div class="card">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="text-sm font-bold text-white uppercase tracking-wider">Terminal Output</h2>
+                    <span class="text-xs text-gray-500">Live Logs</span>
+                </div>
+                <div id="terminal-box" class="terminal">
+                    <div class="text-gray-500">Waiting for bot to start...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        let logInterval = null;
+
+        async function startBot() {
+            const singleToken = document.getElementById('bot-token').value.trim();
+            const multiTokens = document.getElementById('multi-tokens').value.trim();
+            const ownerId = document.getElementById('owner-id').value.trim();
+            if (!singleToken && !multiTokens) return alert("Token required.");
+            if (!ownerId) return alert("Owner ID required.");
+            const res = await fetch('/api/start', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ token: singleToken, multi_tokens: multiTokens, owner_id: ownerId })
+            });
+            if (res.ok) startLogPolling();
+            else alert("Failed to start.");
+        }
+
+        async function stopBot() {
+            await fetch('/api/stop', { method: 'POST' });
+            document.getElementById('terminal-box').innerHTML = '<div class="text-gray-500">Bot stopped.</div>';
+            if (logInterval) clearInterval(logInterval);
+            document.getElementById('token-list').innerHTML = '<div class="text-xs text-gray-500 italic">No tokens running...</div>';
+        }
+
+        function startLogPolling() {
+            const terminal = document.getElementById('terminal-box');
+            const tokenList = document.getElementById('token-list');
+            if (logInterval) clearInterval(logInterval);
+            async function fetchLogs() {
+                try {
+                    const res = await fetch('/api/logs');
+                    const data = await res.json();
+                    if (data.logs && data.logs.length > 0) {
+                        terminal.innerHTML = data.logs.map(l => `<div>${l}</div>`).join('');
+                        terminal.scrollTop = terminal.scrollHeight;
+                    }
+                    if (data.tokens && Object.keys(data.tokens).length > 0) {
+                        tokenList.innerHTML = Object.entries(data.tokens).map(([name, info]) => {
+                            const now = Math.floor(Date.now() / 1000);
+                            const diff = now - info.start_time;
+                            const h = Math.floor(diff / 3600);
+                            const m = Math.floor((diff % 3600) / 60);
+                            const s = diff % 60;
+                            return `
+                                <div class="sidebar-item">
+                                    <div class="flex flex-col">
+                                        <span class="text-white font-bold text-[10px]">${name}</span>
+                                        <span class="text-[#5865F2] text-[9px]">${h}h ${m}m ${s}s</span>
+                                    </div>
+                                    <div class="flex items-center">
+                                        <div class="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_5px_rgba(0,255,0,0.5)]"></div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+                    } else if (data.logs && data.logs.length > 0) {
+                        tokenList.innerHTML = '<div class="text-xs text-gray-500 italic">Connecting...</div>';
+                    }
+                } catch (e) {}
+            }
+            fetchLogs();
+            logInterval = setInterval(fetchLogs, 1500);
+        }
+    </script>
+</body>
+</html>
